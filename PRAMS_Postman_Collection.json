@@ -1,0 +1,74 @@
+{
+  "info": {
+    "name": "Project Resource Allocation Management System (PRAMS)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Create Employee",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"employeeCode\": \"EMP001\",\n  \"fullName\": \"Nguyen Van A\",\n  \"email\": \"anv@company.com\",\n  \"role\": \"Senior Java Developer\",\n  \"department\": \"FSOFT-Q1\"\n}"
+        },
+        "url": {
+          "raw": "http://localhost:8080/employees"
+        }
+      }
+    },
+    {
+      "name": "2. Create Project",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"projectCode\": \"NCG\",\n  \"projectName\": \"New Generation Cloud\",\n  \"customer\": \"Customer US\",\n  \"status\": \"ACTIVE\",\n  \"startDate\": \"2026-01-01\",\n  \"endDate\": \"2026-12-31\"\n}"
+        },
+        "url": {
+          "raw": "http://localhost:8080/projects"
+        }
+      }
+    },
+    {
+      "name": "3. Create Allocation (Valid)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"employeeId\": 1,\n  \"projectId\": 1,\n  \"allocationPercent\": 60,\n  \"roleInProject\": \"Lead Developer\",\n  \"startDate\": \"2026-02-01\",\n  \"endDate\": \"2026-08-31\"\n}"
+        },
+        "url": {
+          "raw": "http://localhost:8080/allocations"
+        }
+      }
+    },
+    {
+      "name": "4. Get Employee Workload",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:8080/employees/1/workload"
+        }
+      }
+    },
+    {
+      "name": "5. Get Utilization Report",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:8080/reports/utilization"
+        }
+      }
+    }
+  ]
+}
