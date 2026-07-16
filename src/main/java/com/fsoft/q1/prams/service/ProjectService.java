@@ -9,4 +9,5 @@ public interface ProjectService {
     Project createProject(ProjectRequest request);
     List<Project> getAllProjects();
     Project getProjectById(Long id);
+    Project updateProject(Long id, ProjectRequest request);
 }

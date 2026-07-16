@@ -1,11 +1,20 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Search, FolderKanban, Calendar } from "lucide-react";
+import { Plus, Search, FolderKanban, Pencil } from "lucide-react";
 import { projectApi } from "@/lib/api";
 import { Project, ProjectRequest } from "@/types";
 import Modal from "@/components/Modal";
 import StatusBadge from "@/components/StatusBadge";
+
+// Hàm helper lấy ngày hôm nay dưới dạng YYYY-MM-DD
+const getTodayDateString = () => {
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
 
 const EMPTY_FORM: ProjectRequest = {
   projectCode: "",
@@ -20,30 +29,64 @@ export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [showCreate, setShowCreate] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+  const [editing, setEditing] = useState<Project | null>(null);
   const [form, setForm] = useState<ProjectRequest>(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<Project | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
-    projectApi.getAll().then(setProjects).catch(console.error).finally(() => setLoading(false));
+    projectApi
+      .getAll()
+      .then(setProjects)
+      .catch(console.error)
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openCreate = () => {
+    setEditing(null);
+    setForm({
+      ...EMPTY_FORM,
+      startDate: getTodayDateString(),
+    });
+    setError("");
+    setShowModal(true);
+  };
+
+  const openEdit = (proj: Project, e: React.MouseEvent) => {
+    e.stopPropagation(); // Tránh kích hoạt các sự kiện click bong bóng ngoài ý muốn
+    setEditing(proj);
+    setForm({
+      projectCode: proj.projectCode,
+      projectName: proj.projectName,
+      customer: proj.customer,
+      status: proj.status,
+      startDate: proj.startDate || "",
+      endDate: proj.endDate || "",
+    });
+    setError("");
+    setShowModal(true);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setSubmitting(true);
     try {
-      await projectApi.create(form);
-      setShowCreate(false);
+      if (editing) {
+        await projectApi.update(editing.projectId, form);
+      } else {
+        await projectApi.create(form);
+      }
+      setShowModal(false);
       setForm(EMPTY_FORM);
+      setEditing(null);
       load();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to create project");
+      setError(err instanceof Error ? err.message : "Failed to save project");
     } finally {
       setSubmitting(false);
     }
@@ -66,7 +109,7 @@ export default function ProjectsPage() {
             <h2>Projects</h2>
             <p>Track all projects and their current status</p>
           </div>
-          <button id="btn-create-project" className="btn btn-primary" onClick={() => setShowCreate(true)}>
+          <button id="btn-create-project" className="btn btn-primary" onClick={openCreate}>
             <Plus size={16} /> New Project
           </button>
         </div>
@@ -90,106 +133,86 @@ export default function ProjectsPage() {
         ))}
       </div>
 
-      <div style={{ display: "flex", gap: 20, alignItems: "flex-start" }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="table-container">
-            <div className="table-toolbar">
-              <div className="search-input-wrapper">
-                <Search size={15} />
-                <input id="project-search" className="search-input" placeholder="Search projects…"
-                  value={search} onChange={e => setSearch(e.target.value)} />
-              </div>
-              <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{filtered.length} projects</span>
-            </div>
-
-            {loading ? (
-              <div className="loading-center"><div className="loading-spinner" /></div>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Name</th>
-                    <th>Customer</th>
-                    <th>Status</th>
-                    <th>Start Date</th>
-                    <th>End Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.length === 0 ? (
-                    <tr>
-                      <td colSpan={6}>
-                        <div className="empty-state">
-                          <FolderKanban size={32} />
-                          <h3>No projects found</h3>
-                          <p>Create your first project</p>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : (
-                    filtered.map((proj) => (
-                      <tr key={proj.projectId} onClick={() => setSelected(proj)} style={{ cursor: "pointer" }}>
-                        <td><span className="td-code">{proj.projectCode}</span></td>
-                        <td className="td-primary">{proj.projectName}</td>
-                        <td>{proj.customer}</td>
-                        <td><StatusBadge status={proj.status} /></td>
-                        <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{proj.startDate}</td>
-                        <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{proj.endDate}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            )}
+      <div className="table-container">
+        <div className="table-toolbar">
+          <div className="search-input-wrapper">
+            <Search size={15} />
+            <input id="project-search" className="search-input" placeholder="Search projects…"
+              value={search} onChange={e => setSearch(e.target.value)} />
           </div>
+          <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{filtered.length} projects</span>
         </div>
 
-        {/* Detail Panel */}
-        {selected && (
-          <div className="card" style={{ width: 280, flexShrink: 0, animation: "slideUp 0.2s ease" }}>
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-                <div style={{ width: 40, height: 40, borderRadius: "var(--radius-sm)", background: "linear-gradient(135deg, var(--accent), var(--violet))", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <FolderKanban size={18} color="#fff" />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: "var(--text-primary)" }}>{selected.projectName}</div>
-                  <span className="td-code">{selected.projectCode}</span>
-                </div>
-              </div>
-              <StatusBadge status={selected.status} />
-            </div>
-
-            {[
-              { label: "Customer", value: selected.customer },
-              { label: "Start", value: selected.startDate },
-              { label: "End", value: selected.endDate },
-            ].map(({ label, value }) => (
-              <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid var(--border)", fontSize: 13 }}>
-                <span style={{ color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6 }}>
-                  {label === "Customer" ? "🤝" : <Calendar size={12} />} {label}
-                </span>
-                <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>{value}</span>
-              </div>
-            ))}
-
-            <button className="btn btn-secondary btn-sm" style={{ marginTop: 16, width: "100%", justifyContent: "center" }} onClick={() => setSelected(null)}>
-              Close
-            </button>
-          </div>
+        {loading ? (
+          <div className="loading-center"><div className="loading-spinner" /></div>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Name</th>
+                <th>Customer</th>
+                <th>Status</th>
+                <th>Start Date</th>
+                <th>End Date</th>
+                <th className="text-right" style={{ paddingRight: 24 }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <div className="empty-state">
+                      <FolderKanban size={32} />
+                      <h3>No projects found</h3>
+                      <p>Create your first project</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((proj) => (
+                  <tr key={proj.projectId}>
+                    <td><span className="td-code">{proj.projectCode}</span></td>
+                    <td className="td-primary">{proj.projectName}</td>
+                    <td>{proj.customer}</td>
+                    <td><StatusBadge status={proj.status} /></td>
+                    <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{proj.startDate}</td>
+                    <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{proj.endDate}</td>
+                    <td>
+                      <div className="actions-cell" style={{ justifyContent: "flex-end", paddingRight: 12 }}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          style={{ display: "flex", alignItems: "center", gap: 6 }}
+                          onClick={(e) => openEdit(proj, e)} // Đã sửa: truyền đúng "proj" đang lặp thay vì "selected"
+                        >
+                          <Pencil size={12} /> Edit
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         )}
       </div>
 
-      {/* Create Modal */}
-      {showCreate && (
-        <Modal title="Create New Project" onClose={() => { setShowCreate(false); setError(""); }}>
-          <form onSubmit={handleCreate}>
+      {/* Create / Edit Modal */}
+      {showModal && (
+        <Modal title={editing ? "Edit Project" : "Create New Project"} onClose={() => { setShowModal(false); setError(""); setEditing(null); }}>
+          <form onSubmit={handleSubmit}>
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label" htmlFor="proj-code">Project Code *</label>
-                <input id="proj-code" className="form-input" placeholder="NCG" required
-                  value={form.projectCode} onChange={e => setForm({ ...form, projectCode: e.target.value })} />
+                <input
+                  id="proj-code"
+                  className="form-input"
+                  placeholder="NCG"
+                  required
+                  disabled={!!editing}
+                  value={form.projectCode}
+                  onChange={e => setForm({ ...form, projectCode: e.target.value })}
+                />
               </div>
               <div className="form-group">
                 <label className="form-label" htmlFor="proj-status">Status *</label>
@@ -229,9 +252,9 @@ export default function ProjectsPage() {
             {error && <div className="form-error">{error}</div>}
 
             <div className="form-footer">
-              <button type="button" className="btn btn-secondary" onClick={() => { setShowCreate(false); setError(""); }}>Cancel</button>
+              <button type="button" className="btn btn-secondary" onClick={() => { setShowModal(false); setError(""); setEditing(null); }}>Cancel</button>
               <button id="btn-submit-project" type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? "Creating…" : "Create Project"}
+                {submitting ? "Saving…" : editing ? "Save Changes" : "Create Project"}
               </button>
             </div>
           </form>

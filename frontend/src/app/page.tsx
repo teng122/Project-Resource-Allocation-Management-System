@@ -48,17 +48,23 @@ export default function DashboardPage() {
   }, []);
 
   const activeProjects = projects.filter((p) => p.status === "ACTIVE").length;
+
+  // Cập nhật cách tính Average Utilization an toàn
   const avgUtil =
     utilization.length > 0
       ? Math.round(
-          utilization.reduce((s, r) => s + r.totalAllocation, 0) / utilization.length
+          utilization.reduce((sum, item) => sum + (item.totalAllocation || 0), 0) / utilization.length
         )
       : 0;
 
-  const chartData = utilization.slice(0, 8).map((r) => ({
-    name: r.employeeName.split(" ").slice(-1)[0],
-    allocation: r.totalAllocation,
-  }));
+  // Lấy top 8 nhân viên có tải trọng cao nhất ở các dự án Active để vẽ biểu đồ
+  const chartData = [...utilization]
+    .sort((a, b) => b.totalAllocation - a.totalAllocation) // Sắp xếp giảm dần để biểu đồ đẹp hơn
+    .slice(0, 8)
+    .map((r) => ({
+      name: r.employeeName.split(" ").slice(-1)[0], // Lấy tên chính (từ cuối cùng)
+      allocation: r.totalAllocation,
+    }));
 
   return (
     <>

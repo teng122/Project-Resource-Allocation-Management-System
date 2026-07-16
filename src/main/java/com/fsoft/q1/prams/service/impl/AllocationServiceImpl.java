@@ -55,8 +55,8 @@ public class AllocationServiceImpl implements AllocationService {
             throw new InvalidProjectStatusException("Cannot allocate resources to a COMPLETED project");
         }
 
-        // Business Rule 2: Đảm bảo không quá 100%
-        Integer currentAllocationSum = allocationRepository.sumAllocationByEmployeeId(employee.getEmployeeId());
+        // SỬA TẠI ĐÂY: Sử dụng hàm sum lọc bỏ các dự án COMPLETED khi tạo mới
+        Integer currentAllocationSum = allocationRepository.sumAllocationPercentByEmployeeIdAndActiveProjects(employee.getEmployeeId());
         if (currentAllocationSum + request.getAllocationPercent() > 100) {
             throw new AllocationExceededException("Employee allocation exceeds 100%");
         }
@@ -99,7 +99,8 @@ public class AllocationServiceImpl implements AllocationService {
             throw new InvalidProjectStatusException("Cannot allocate resources to a COMPLETED project");
         }
 
-        Integer currentAllocationSumExcludeCurrent = allocationRepository.sumAllocationByEmployeeIdExcludeCurrent(employee.getEmployeeId(), id);
+        // SỬA TẠI ĐÂY: Sử dụng hàm sum lọc bỏ dự án COMPLETED và bỏ qua Allocation hiện tại khi cập nhật
+        Integer currentAllocationSumExcludeCurrent = allocationRepository.sumAllocationPercentByEmployeeIdAndActiveProjectsExcludeCurrent(employee.getEmployeeId(), id);
         if (currentAllocationSumExcludeCurrent + request.getAllocationPercent() > 100) {
             throw new AllocationExceededException("Employee allocation exceeds 100%");
         }
@@ -118,7 +119,7 @@ public class AllocationServiceImpl implements AllocationService {
     @Override
     @Transactional
     public void deleteAllocation(Long id) {
-        log.info("Attempting to remove allocation ID: {}", id); // Logging theo Mục 7
+        log.info("Attempting to remove allocation ID: {}", id);
         if (!allocationRepository.existsById(id)) {
             throw new IllegalArgumentException("Allocation not found with ID: " + id);
         }
@@ -130,17 +131,17 @@ public class AllocationServiceImpl implements AllocationService {
     @Transactional(readOnly = true)
     public WorkloadResponse getEmployeeWorkload(Long employeeId) {
         Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() -> new EmployeeNotFoundException("Employee not found with ID: " + employeeId));
+                .orElseThrow(() -> new EmployeeNotFoundException("Employee not found"));
 
-        Integer totalAllocation = allocationRepository.sumAllocationByEmployeeId(employeeId);
-        Integer available = 100 - totalAllocation;
+        int totalAllocation = allocationRepository.sumAllocationPercentByEmployeeIdAndActiveProjects(employeeId);
+        int available = Math.max(0, 100 - totalAllocation);
 
-        return WorkloadResponse.builder()
-                .employeeId(employee.getEmployeeId())
-                .employeeName(employee.getFullName())
-                .totalAllocation(totalAllocation)
-                .available(available)
-                .build();
+        return new WorkloadResponse(
+                employeeId,
+                employee.getFullName(),
+                totalAllocation,
+                available
+        );
     }
 
     @Override
@@ -165,12 +166,10 @@ public class AllocationServiceImpl implements AllocationService {
     }
 
     private void validateAllocationDates(LocalDate allocStart, LocalDate allocEnd, LocalDate projStart, LocalDate projEnd) {
-        // Rule 1: startDate của Allocation phải trước hoặc bằng endDate của Allocation
         if (allocStart.isAfter(allocEnd)) {
             throw new IllegalArgumentException("Allocation start date must be before or equal to end date");
         }
 
-        // Rule 2: Thời gian Allocation phải nằm trong thời gian hoạt động của Project
         if (projStart != null && allocStart.isBefore(projStart)) {
             throw new IllegalArgumentException("Allocation start date (" + allocStart
                     + ") cannot be before Project start date (" + projStart + ")");

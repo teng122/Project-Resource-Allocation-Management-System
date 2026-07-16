@@ -6,5 +6,5 @@ import lombok.*;
 public class OverloadedReportResponse {
     private Long employeeId;
     private String employeeName;
-    private Integer totalAllocation;
+    private Long totalAllocation;
 }

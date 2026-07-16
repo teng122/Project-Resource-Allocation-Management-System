@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Search, User, Briefcase } from "lucide-react";
+import { Plus, Search, User } from "lucide-react";
 import { employeeApi } from "@/lib/api";
-import { Employee, EmployeeRequest, WorkloadResponse } from "@/types";
+import { Employee, EmployeeRequest } from "@/types";
 import Modal from "@/components/Modal";
 import WorkloadBar from "@/components/WorkloadBar";
+
+// Định nghĩa Interface mở rộng để lưu trữ tạm thời workload lấy được ngay trên bảng
+interface EmployeeWithUtilization extends Employee {
+  totalAllocation?: number;
+}
 
 const EMPTY_FORM: EmployeeRequest = {
   employeeCode: "",
@@ -16,7 +21,7 @@ const EMPTY_FORM: EmployeeRequest = {
 };
 
 export default function EmployeesPage() {
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [employees, setEmployees] = useState<EmployeeWithUtilization[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -24,35 +29,41 @@ export default function EmployeesPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  // Detail drawer
-  const [selected, setSelected] = useState<Employee | null>(null);
-  const [workload, setWorkload] = useState<WorkloadResponse | null>(null);
-  const [loadingWorkload, setLoadingWorkload] = useState(false);
-
-  const load = useCallback(() => {
+  // Hàm load gọi trực tiếp getWorkload song song để lấy thông tin cho bảng chính
+  const load = useCallback(async () => {
     setLoading(true);
-    employeeApi
-      .getAll()
-      .then(setEmployees)
-      .catch(console.error)
-      .finally(() => setLoading(false));
+    try {
+      // 1. Lấy toàn bộ danh sách nhân viên cơ bản trước
+      const emps = await employeeApi.getAll();
+
+      // 2. Chạy đồng thời các Request lấy Workload của từng nhân viên
+      const empsWithWorkload = await Promise.all(
+        emps.map(async (emp) => {
+          try {
+            const w = await employeeApi.getWorkload(emp.employeeId);
+            return {
+              ...emp,
+              totalAllocation: w.totalAllocation,
+            };
+          } catch (err) {
+            console.error(`Failed to get workload for employee ${emp.employeeId}:`, err);
+            return {
+              ...emp,
+              totalAllocation: 0,
+            };
+          }
+        })
+      );
+
+      setEmployees(empsWithWorkload);
+    } catch (err) {
+      console.error("Failed to load employees list:", err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  const handleSelect = async (emp: Employee) => {
-    setSelected(emp);
-    setWorkload(null);
-    setLoadingWorkload(true);
-    try {
-      const w = await employeeApi.getWorkload(emp.employeeId);
-      setWorkload(w);
-    } catch {
-      setWorkload(null);
-    } finally {
-      setLoadingWorkload(false);
-    }
-  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,111 +103,68 @@ export default function EmployeesPage() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 20, alignItems: "flex-start" }}>
-        {/* Table */}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="table-container">
-            <div className="table-toolbar">
-              <div className="search-input-wrapper">
-                <Search size={15} />
-                <input
-                  id="employee-search"
-                  className="search-input"
-                  placeholder="Search by name, code, role…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{filtered.length} employees</span>
-            </div>
-
-            {loading ? (
-              <div className="loading-center"><div className="loading-spinner" /></div>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Department</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.length === 0 ? (
-                    <tr>
-                      <td colSpan={5}>
-                        <div className="empty-state">
-                          <User size={32} />
-                          <h3>No employees found</h3>
-                          <p>Try adjusting your search or add a new employee</p>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : (
-                    filtered.map((emp) => (
-                      <tr
-                        key={emp.employeeId}
-                        onClick={() => handleSelect(emp)}
-                        style={{ cursor: "pointer" }}
-                      >
-                        <td><span className="td-code">{emp.employeeCode}</span></td>
-                        <td className="td-primary">{emp.fullName}</td>
-                        <td style={{ color: "var(--text-muted)", fontSize: 13 }}>{emp.email}</td>
-                        <td>{emp.role}</td>
-                        <td>{emp.department}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            )}
+      {/* Table - Đã loại bỏ flex container và để rộng tối đa */}
+      <div className="table-container">
+        <div className="table-toolbar">
+          <div className="search-input-wrapper">
+            <Search size={15} />
+            <input
+              id="employee-search"
+              className="search-input"
+              placeholder="Search by name, code, role…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
+          <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{filtered.length} employees</span>
         </div>
 
-        {/* Detail Panel */}
-        {selected && (
-          <div className="card" style={{ width: 280, flexShrink: 0, animation: "slideUp 0.2s ease" }}>
-            <div style={{ textAlign: "center", marginBottom: 20 }}>
-              <div style={{ width: 64, height: 64, borderRadius: "50%", background: "linear-gradient(135deg, var(--accent), var(--violet))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 700, color: "#fff", margin: "0 auto 12px" }}>
-                {selected.fullName.charAt(0)}
-              </div>
-              <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text-primary)" }}>{selected.fullName}</div>
-              <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{selected.email}</div>
-            </div>
-
-            {[
-              { icon: "🏷️", label: "Code", value: selected.employeeCode },
-              { icon: "💼", label: "Role", value: selected.role },
-              { icon: "🏢", label: "Department", value: selected.department },
-            ].map(({ icon, label, value }) => (
-              <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid var(--border)", fontSize: 13 }}>
-                <span style={{ color: "var(--text-muted)" }}>{icon} {label}</span>
-                <span style={{ color: "var(--text-primary)", fontWeight: 500, textAlign: "right", maxWidth: "60%" }}>{value}</span>
-              </div>
-            ))}
-
-            <div style={{ marginTop: 16 }}>
-              <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>Workload</div>
-              {loadingWorkload ? (
-                <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Loading…</div>
-              ) : workload ? (
-                <>
-                  <WorkloadBar value={workload.totalAllocation} />
-                  <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8 }}>
-                    Available: <strong style={{ color: "var(--success)" }}>{workload.available}%</strong>
-                  </div>
-                </>
+        {loading ? (
+          <div className="loading-center"><div className="loading-spinner" /></div>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Department</th>
+                <th style={{ width: 160 }}>Workload Capacity</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>
+                    <div className="empty-state">
+                      <User size={32} />
+                      <h3>No employees found</h3>
+                      <p>Try adjusting your search or add a new employee</p>
+                    </div>
+                  </td>
+                </tr>
               ) : (
-                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>No allocations</div>
+                filtered.map((emp) => (
+                  <tr key={emp.employeeId}>
+                    <td><span className="td-code">{emp.employeeCode}</span></td>
+                    <td className="td-primary">{emp.fullName}</td>
+                    <td style={{ color: "var(--text-muted)", fontSize: 13 }}>{emp.email}</td>
+                    <td>{emp.role}</td>
+                    <td>{emp.department}</td>
+                    <td>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <WorkloadBar value={emp.totalAllocation ?? 0} />
+                        <span style={{ fontSize: 11, fontWeight: 600, color: (emp.totalAllocation ?? 0) > 90 ? "var(--danger)" : "var(--text-secondary)" }}>
+                          {emp.totalAllocation ?? 0}% Allocated
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ))
               )}
-            </div>
-
-            <button className="btn btn-secondary btn-sm" style={{ marginTop: 16, width: "100%", justifyContent: "center" }} onClick={() => setSelected(null)}>
-              Close
-            </button>
-          </div>
+            </tbody>
+          </table>
         )}
       </div>
 

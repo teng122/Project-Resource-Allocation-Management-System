@@ -35,4 +35,10 @@ public class ProjectController {
         Project project = projectService.getProjectById(id);
         return ResponseEntity.ok(project);
     }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Project> updateProject(@PathVariable Long id, @Valid @RequestBody ProjectRequest request) {
+        Project updatedProject = projectService.updateProject(id, request);
+        return ResponseEntity.ok(updatedProject);
+    }
 }

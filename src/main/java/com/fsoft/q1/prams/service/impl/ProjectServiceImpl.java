@@ -51,4 +51,22 @@ public class ProjectServiceImpl implements ProjectService {
         return projectRepository.findById(id)
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found with ID: " + id));
     }
+
+    @Override
+    @Transactional
+    public Project updateProject(Long id, ProjectRequest request) {
+        // 1. Tìm dự án cũ, nếu không thấy thì ném lỗi
+        Project existingProject = projectRepository.findById(id)
+                .orElseThrow(() -> new ProjectNotFoundException("Project not found with id: " + id));
+
+        // 2. Cập nhật các trường thông tin cơ bản
+        existingProject.setProjectName(request.getProjectName());
+        existingProject.setCustomer(request.getCustomer());
+        existingProject.setStatus(request.getStatus()); // PLANNING, ACTIVE, COMPLETED
+        existingProject.setStartDate(request.getStartDate());
+        existingProject.setEndDate(request.getEndDate());
+
+        // 3. Lưu lại vào Database
+        return projectRepository.save(existingProject);
+    }
 }

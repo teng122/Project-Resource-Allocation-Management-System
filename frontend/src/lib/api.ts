@@ -44,6 +44,7 @@ export const projectApi = {
   getById: (id: number) => request<Project>(`/projects/${id}`),
   create: (data: ProjectRequest) =>
     request<Project>("/projects", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: ProjectRequest) => request<Project>(`/projects/${id}`, { method: "PUT", body: JSON.stringify(data) }),
 };
 
 // ── Allocation ────────────────────────────────────────────────────────────────
