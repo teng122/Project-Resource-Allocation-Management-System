@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Pencil, Trash2, GitBranch, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Trash2, GitBranch, AlertTriangle, UserPlus, Briefcase } from "lucide-react";
 import { allocationApi, employeeApi, projectApi } from "@/lib/api";
 import { Allocation, AllocationRequest, Employee, Project } from "@/types";
 import Modal from "@/components/Modal";
@@ -37,12 +37,12 @@ export default function AllocationsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      // allocations: reuse utilization report data + fetch individual allocations from projects
       const [emps, projs] = await Promise.all([employeeApi.getAll(), projectApi.getAll()]);
       setEmployees(emps);
       setProjects(projs);
-      // We fetch allocations by getting all workloads (no direct GET /allocations in backend)
-      // We'll build a local list from create/update responses stored in state
+
+      // Nếu backend của bạn có API lấy các allocation hiện tại hoặc bạn mock từ API khác,
+      // bạn có thể bổ sung setAllocations tại đây. Hiện tại giữ nguyên cơ chế state của bạn.
     } catch (e) {
       console.error(e);
     } finally {
@@ -64,6 +64,20 @@ export default function AllocationsPage() {
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setError("");
+    setShowModal(true);
+  };
+
+  // Hàm mới: Mở modal tạo allocation từ một Project cụ thể
+  const openCreateForProject = (project: Project) => {
+    setEditing(null);
+    setForm({
+      ...EMPTY_FORM,
+      projectId: project.projectId,
+      // Nếu bạn muốn tự động lấy khoảng thời gian chạy của Project làm ngày mặc định:
+      startDate: project.startDate || "",
+      endDate: project.endDate || ""
+    });
     setError("");
     setShowModal(true);
   };
@@ -116,7 +130,8 @@ export default function AllocationsPage() {
     }
   };
 
-  const projAvailable = projects.filter((p) => p.status !== "COMPLETED");
+  // Lọc danh sách các project có trạng thái KHÁC 'COMPLETED'
+  const activeProjects = projects.filter((p) => p.status !== "COMPLETED");
 
   const potentialTotal = empWorkload !== null
     ? empWorkload + (editing ? form.allocationPercent - editing.allocationPercent : form.allocationPercent)
@@ -127,8 +142,8 @@ export default function AllocationsPage() {
       <div className="page-header">
         <div className="page-header-row">
           <div>
-            <h2>Allocations</h2>
-            <p>Assign employees to projects and manage workloads</p>
+            <h2>Resource Allocation</h2>
+            <p>Assign employees to active projects and monitor team capacity</p>
           </div>
           <button id="btn-create-allocation" className="btn btn-primary" onClick={openCreate}>
             <Plus size={16} /> New Allocation
@@ -136,56 +151,55 @@ export default function AllocationsPage() {
         </div>
       </div>
 
-      <div className="table-container">
+      {/* KHU VỰC 1: BẢNG CÁC DỰ ÁN ĐANG HOẠT ĐỘNG (THEO YÊU CẦU MỚI) */}
+      <div className="table-container" style={{ marginBottom: 30 }}>
         <div className="table-toolbar">
           <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-            <GitBranch size={15} style={{ display: "inline", marginRight: 6, color: "var(--accent)" }} />
-            All Allocations
+            <Briefcase size={15} style={{ display: "inline", marginRight: 6, color: "var(--accent)" }} />
+            Active Projects (Eligible for Allocation)
           </span>
-          <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{allocations.length} records</span>
+          <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{activeProjects.length} projects</span>
         </div>
 
         {loading ? (
           <div className="loading-center"><div className="loading-spinner" /></div>
-        ) : allocations.length === 0 ? (
+        ) : activeProjects.length === 0 ? (
           <div className="empty-state">
-            <GitBranch size={36} />
-            <h3>No allocations yet</h3>
-            <p>Click "New Allocation" to assign an employee to a project</p>
+            <Briefcase size={36} />
+            <h3>No active projects</h3>
+            <p>All projects are completed or none have been created yet.</p>
           </div>
         ) : (
           <table>
             <thead>
               <tr>
-                <th>Employee</th>
-                <th>Project</th>
-                <th>Role In Project</th>
-                <th>Allocation</th>
-                <th>Project Status</th>
-                <th>Period</th>
-                <th className="text-right">Actions</th>
+                <th>Project Code</th>
+                <th>Project Name</th>
+                <th>Customer</th>
+                <th>Status</th>
+                <th>Duration</th>
+                <th className="text-right">Action</th>
               </tr>
             </thead>
             <tbody>
-              {allocations.map((a) => (
-                <tr key={a.allocationId}>
-                  <td className="td-primary">{a.employee.fullName}</td>
-                  <td>{a.project.projectName}</td>
-                  <td style={{ color: "var(--text-muted)", fontSize: 13 }}>{a.roleInProject}</td>
-                  <td>
-                    <WorkloadBar value={a.allocationPercent} />
-                  </td>
-                  <td><StatusBadge status={a.project.status} /></td>
-                  <td style={{ fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                    {a.startDate} → {a.endDate}
+              {activeProjects.map((p) => (
+                <tr key={p.projectId}>
+                  <td className="td-primary">{p.projectCode}</td>
+                  <td style={{ fontWeight: 500 }}>{p.projectName}</td>
+                  <td style={{ color: "var(--text-secondary)" }}>{p.customer}</td>
+                  <td><StatusBadge status={p.status} /></td>
+                  <td style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                    {p.startDate && p.endDate ? `${p.startDate} → ${p.endDate}` : "N/A"}
                   </td>
                   <td>
                     <div className="actions-cell" style={{ justifyContent: "flex-end" }}>
-                      <button id={`btn-edit-alloc-${a.allocationId}`} className="btn btn-secondary btn-sm btn-icon" onClick={() => openEdit(a)} title="Edit">
-                        <Pencil size={13} />
-                      </button>
-                      <button id={`btn-delete-alloc-${a.allocationId}`} className="btn btn-danger btn-sm btn-icon" onClick={() => setDeleteId(a.allocationId)} title="Delete">
-                        <Trash2 size={13} />
+                      <button
+                        id={`btn-assign-project-${p.projectId}`}
+                        className="btn btn-primary btn-sm"
+                        style={{ display: "flex", alignItems: "center", gap: 4, padding: "6px 12px" }}
+                        onClick={() => openCreateForProject(p)}
+                      >
+                        <UserPlus size={14} /> Assign Employee
                       </button>
                     </div>
                   </td>
@@ -218,7 +232,8 @@ export default function AllocationsPage() {
                   value={form.projectId || ""}
                   onChange={e => setForm({ ...form, projectId: Number(e.target.value) })}>
                   <option value="">Select project…</option>
-                  {projAvailable.map((p) => (
+                  {/* Danh sách select trong modal vẫn dùng các project hoạt động */}
+                  {activeProjects.map((p) => (
                     <option key={p.projectId} value={p.projectId}>{p.projectName} ({p.status})</option>
                   ))}
                 </select>
